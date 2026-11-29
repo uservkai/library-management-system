@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { hash } from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
@@ -30,19 +31,28 @@ const catalog: Record<string, { title: string; author: string; isbn: string; yea
 };
 
 async function main() {
-  // Users
+  // Dev-only credentials. Librarian accounts can't be created via /auth/register.
   const librarian = await prisma.user.upsert({
     where: { email: 'librarian@library.test' },
     update: {},
-    create: { email: 'librarian@library.test', name: 'Lara Librarian', role: 'LIBRARIAN' },
+    create: {
+      email: 'librarian@library.test',
+      name: 'Lara Librarian',
+      password: await hash('Librarian123!', 10),
+      role: 'LIBRARIAN',
+    },
   });
   const patron = await prisma.user.upsert({
     where: { email: 'patron@library.test' },
     update: {},
-    create: { email: 'patron@library.test', name: 'Pat Patron', role: 'PATRON' },
+    create: {
+      email: 'patron@library.test',
+      name: 'Pat Patron',
+      password: await hash('Patron123!', 10),
+      role: 'PATRON',
+    },
   });
 
-  // Genres + Books (idempotent via upsert)
   for (const [genreName, books] of Object.entries(catalog)) {
     const genre = await prisma.genre.upsert({
       where: { name: genreName },
@@ -58,14 +68,13 @@ async function main() {
           author: b.author,
           isbn: b.isbn,
           publishedYear: b.year,
-          copies: 3,
+          totalCopies: 3,
           genreId: genre.id,
         },
       });
     }
   }
 
-  // Stretch: a couple of reviews
   const dune = await prisma.book.findUnique({ where: { isbn: '9780441013593' } });
   if (dune) {
     await prisma.review.upsert({
