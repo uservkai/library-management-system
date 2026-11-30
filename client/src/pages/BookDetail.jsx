@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import ReadingListButton from '../components/ReadingListButton.jsx';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -90,6 +91,10 @@ export default function BookDetail() {
           <dd>{book.totalCopies}</dd>
         </div>
       </dl>
+
+      <div className="detail-actions">
+        <ReadingListButton book={book} />
+      </div>
 
       <h2>Reviews</h2>
       {reviews.length === 0 ? (
