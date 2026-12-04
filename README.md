@@ -1,16 +1,17 @@
 # Library Management System
 
-A NestJS + Prisma + PostgreSQL (Neon) backend for a library book catalog, with JWT authentication and role-based authorization.
+A full-stack library app. The NestJS + Prisma + PostgreSQL (Neon) backend provides a book catalog, JWT authentication with roles, borrow requests with late fines, and space bookings. A React client lets patrons browse, search, request books and book spaces, and lets librarians manage requests and bookings.
 
 ## Tech Stack
 
-- NestJS (TypeScript, ES modules)
-- Prisma 6 ORM
-- PostgreSQL hosted on Neon
-- JWT auth (`@nestjs/jwt`, `passport-jwt`), passwords hashed with bcrypt (`bcryptjs`)
-- Validation with `class-validator`, rate limiting with `@nestjs/throttler`
+- **API:** NestJS (TypeScript, ES modules), Prisma 6 ORM, PostgreSQL hosted on Neon
+- **Auth:** JWT (`@nestjs/jwt`, `passport-jwt`), passwords hashed with bcrypt (`bcryptjs`)
+- **Validation and limits:** `class-validator`, `@nestjs/throttler`
+- **Client:** React, Vite, React Router
 
 ## Getting Started
+
+### API
 
 ```bash
 cd api
@@ -32,26 +33,47 @@ npm install
    npx prisma db seed
    ```
 
-4. Start the app (runs on <http://localhost:3000>):
+4. Start the API (runs on <http://localhost:3000>):
 
    ```bash
    npm run start:dev
    ```
 
-Prisma settings (schema path, migrations path, seed command, `DATABASE_URL`) live in `api/prisma.config.ts`. The seed script is `api/prisma/seed.ts`, run with `tsx`.
+Prisma settings (schema path, migrations path, seed command, `DATABASE_URL`) live in `api/prisma.config.ts`. The seed script is `api/prisma/seed.ts`, run with `tsx`. To browse the data: `npx prisma studio`.
 
-To browse the data: `npx prisma studio`.
+### Client
+
+```bash
+cd client
+npm install
+npm run dev
+```
+
+The client runs on <http://localhost:5173> and reads the API address from `client/.env` (`VITE_API_URL`, default `http://localhost:3000`). That file holds only a public URL, so it is committed on purpose.
+
+### Verifying it works
+
+With the API running, from `api/`:
+
+```bash
+npx vitest run                    # unit tests (fine calculator)
+node scripts/verify.mjs           # catalog, auth and roles checks
+node scripts/verify-week5.mjs     # borrow requests, spaces and bookings checks
+```
 
 ## Data Model
 
-| Model  | Purpose | Key fields |
-|--------|---------|------------|
-| User   | A person using the library | `email` (unique), `name`, `password` (bcrypt hash), `role` (`PATRON` or `LIBRARIAN`) |
-| Genre  | A category of books | `name` (unique) |
-| Book   | A catalog entry | `title`, `author`, `isbn` (unique), `totalCopies`, `genreId` (FK to Genre) |
-| Review | *(stretch)* A user's rating of a book | `rating`, `comment`, `bookId`, `userId` |
+| Model | Purpose | Key fields |
+| --------------- | --------- | ------------ |
+| User | A person using the library | `email` (unique), `name`, `password` (bcrypt hash), `role` (`PATRON` or `LIBRARIAN`) |
+| Genre | A category of books | `name` (unique) |
+| Book | A catalog entry | `title`, `author`, `isbn` (unique), `totalCopies`, `genreId` (FK to Genre) |
+| Review | A user's rating of a book | `rating`, `comment`, `bookId`, `userId` |
+| BorrowRequest | A patron's request to borrow one book | `status` (`PENDING`, `APPROVED`, `REJECTED`, `RETURNED`), `dueDate`, `returnedAt`, `fineAmount` |
+| Space | A bookable room or area | `name` (unique), `capacity` |
+| Booking | A reserved time slot in a space | `spaceId`, `userId`, `startTime`, `endTime`, `status` (`CONFIRMED` or `CANCELLED`) |
 
-The seed script inserts 4 genres (Science Fiction, Fantasy, Mystery, Non-Fiction), 16 books (4 per genre), 2 users, and 1 review. It uses `upsert`, so it is safe to run more than once.
+The seed script inserts 4 genres (Science Fiction, Fantasy, Mystery, Non-Fiction), 16 books (4 per genre), 2 users, 1 review, and 5 spaces. It uses `upsert`, so it is safe to run more than once.
 
 ## Schema Decisions
 
@@ -71,10 +93,14 @@ Other decisions:
 - `User.password` stores only a bcrypt hash, never the plain password.
 - `Review` has `@@unique([bookId, userId])`, so a user can review a book only once, and it cascades on delete so removing a book or user cleans up their reviews.
 - `PrismaService` extends `PrismaClient` and connects in `onModuleInit()`; `PrismaModule` is global so any module can inject it.
+- **Borrow requests are one row per book** (not one row holding a list), so each book can be approved, returned and fined independently. `BorrowStatus` is an enum, and the service only allows `PENDING` to `APPROVED` or `REJECTED`, and `APPROVED` to `RETURNED`.
+- **Fines are money, so `fineAmount` is `Decimal(10, 2)`** rather than a float, which avoids rounding drift. The amount is computed on the server by the pure `calculateFine` function, never trusted from the client.
+- **Bookings store exact start and end timestamps.** Two bookings overlap when each starts before the other ends, so a booking ending at 11:00 and another starting at 11:00 do not conflict. The overlap check and the insert run in one serializable transaction, so two simultaneous requests cannot both claim the same slot.
+- Deleting a user cascades to their requests and bookings, but a Book that has borrow history cannot be deleted, so loan records are never lost.
 
 ## API Overview
 
-A Postman collection covering every endpoint is in [`docs/postman_collection.json`](docs/postman_collection.json). Run **Login (librarian)** first: it saves the JWT into a collection variable that the other requests use.
+A Postman collection for the Week 2 endpoints is in [`docs/postman_collection.json`](docs/postman_collection.json). Run **Login (librarian)** first: it saves the JWT into a collection variable that the other requests use.
 
 ### Auth
 
@@ -93,7 +119,7 @@ A Postman collection covering every endpoint is in [`docs/postman_collection.jso
 | PATCH | `/genres/:id` | LIBRARIAN |
 | DELETE | `/genres/:id` | LIBRARIAN |
 
-Deleting a genre that still has books returns `409 Conflict` instead of a server error.
+Deleting a genre that still has books returns `409 Conflict`.
 
 ### Books
 
@@ -113,9 +139,30 @@ Deleting a genre that still has books returns `409 Conflict` instead of a server
 | `page` | Page number, default `1` |
 | `limit` | Page size, default `10`, maximum `100` |
 
-Example: `GET /books?genreId=1&search=le guin&page=1&limit=5`
+Example: `GET /books?genreId=1&search=le guin&page=1&limit=5`. The response is `{ "data": [...], "meta": { "total", "page", "limit", "totalPages" } }`.
 
-The response is `{ "data": [...], "meta": { "total", "page", "limit", "totalPages" } }`.
+### Borrow requests
+
+| Method | Route | Access | Description |
+| -------- | ------- | -------- | ------------- |
+| POST | `/borrow-requests` | Logged in | Body `{ "bookIds": [1, 2] }` (the reading list). Creates one `PENDING` request per book. |
+| GET | `/borrow-requests/mine` | Logged in | The caller's own requests |
+| GET | `/borrow-requests?status=PENDING` | LIBRARIAN | All requests, optionally filtered by status |
+| PATCH | `/borrow-requests/:id` | LIBRARIAN | Body `{ "status": "APPROVED" \| "REJECTED" \| "RETURNED" }` |
+
+Rules: up to 10 books per request; a patron cannot hold two open requests for the same book (`409`); approving sets a 14-day due date and requires a free copy; marking a request `RETURNED` records the return time and **automatically calculates the late fine** (0.50 per started day after the due date). These constants live at the top of `api/src/borrow-requests/borrow-requests.service.ts`.
+
+### Spaces and bookings
+
+| Method | Route | Access | Description |
+| -------- | ------- | -------- | ------------- |
+| GET | `/spaces` | Public | The bookable spaces |
+| POST | `/bookings` | Logged in | Body `{ spaceId, startTime, endTime }` as ISO timestamps |
+| GET | `/bookings/mine` | Logged in | The caller's own bookings |
+| GET | `/bookings` | LIBRARIAN | All bookings |
+| PATCH | `/bookings/:id/cancel` | Owner or LIBRARIAN | Cancel a booking and free its slot |
+
+Rules: a booking cannot start in the past, must end after it starts, and can last at most 4 hours. An overlapping booking in the same space returns `409 Conflict`.
 
 ## Authentication & Authorization
 
@@ -135,15 +182,31 @@ The response is `{ "data": [...], "meta": { "total", "page", "limit", "totalPage
 
 These are fake credentials for local testing only. Change or remove them before deploying anywhere real.
 
+## Client
+
+| Route | Access | What it does |
+| ------- | -------- | -------------- |
+| `/` | Public | Book grid with debounced search (title or author), genre filter and sorting, with loading skeletons plus error and empty states |
+| `/books/:id` | Public | Full book details, reviews, and an "Add to reading list" button |
+| `/reading-list` | Public | The reading list: remove books, clear the list (with confirmation), or request to borrow them |
+| `/login`, `/register` | Public | Controlled forms wired to the auth API; the JWT is stored in `localStorage` |
+| `/book-space` | Logged in | Booking form: space dropdown, date, start and end time; sent to `POST /bookings` |
+| `/my-activity` | Logged in | The user's borrow requests (with due dates and fines) and bookings, with cancel |
+| `/admin/borrow-requests` | LIBRARIAN | Filter, approve, reject and mark requests returned; shows the fine on late returns |
+| `/admin/bookings` | LIBRARIAN | View and cancel all space bookings |
+
+State is kept in two React contexts: `AuthContext` (the token and current user) and `ReadingListContext` (a reducer handling `ADD_BOOK`, `REMOVE_BOOK` and `CLEAR_LIST`, persisted to `localStorage`). A guest's reading list is merged into their account list when they log in. `ProtectedRoute` and `AdminRoute` redirect visitors who lack a token or the librarian role; the API enforces the same rules on every request.
+
 ## Prisma vs. a Document Database
 
 In a document database like MongoDB, I would probably have embedded the genre inside each book document and moved on. In Prisma, I had to declare the relation on both sides (`Book.genre` and `Genre.books`), define the foreign key, and then run a migration before I could insert anything. I also noticed that the types only exist after `prisma generate`, so changing the schema is a three-step loop: edit, migrate, generate. It was slower to start, but the database now rejects a book with a bad `genreId`, and my editor and TypeScript know the exact shape of every model.
 
 ## Environment Variables
 
-See `api/.env.example`. Never commit your real `.env`.
+See `api/.env.example` and `client/.env.example`. Never commit your real `api/.env`.
 
-| Variable | Description |
-|----------|-------------|
-| `DATABASE_URL` | PostgreSQL connection string (Neon, direct connection) |
-| `JWT_SECRET` | Secret used to sign and verify JWTs |
+| Variable | Where | Description |
+| ---------- | ------- | ------------- |
+| `DATABASE_URL` | `api/.env` | PostgreSQL connection string (Neon, direct connection) |
+| `JWT_SECRET` | `api/.env` | Secret used to sign and verify JWTs |
+| `VITE_API_URL` | `client/.env` | Base URL of the API (public, safe to commit) |

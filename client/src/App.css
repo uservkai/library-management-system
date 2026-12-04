@@ -2,6 +2,9 @@
   --danger: #c92a2a;
   --success-bg: #e6f4ea;
   --success-border: #a8d5b5;
+  --warn: #b36b00;
+  --ok: #2b8a3e;
+  --info: #3b5bdb;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -9,6 +12,9 @@
     --danger: #ff8787;
     --success-bg: #1d3326;
     --success-border: #2f5a3f;
+    --warn: #ffc069;
+    --ok: #69db7c;
+    --info: #91a7ff;
   }
 }
 
@@ -84,6 +90,21 @@
   cursor: not-allowed;
 }
 
+.button-small {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+.button-link {
+  display: inline-block;
+  text-decoration: none;
+}
+
+.button-danger {
+  color: #ffffff;
+  background: var(--danger, #c92a2a);
+}
+
 .detail-actions {
   margin: 0.5rem 0 1rem;
 }
@@ -132,19 +153,27 @@
   color: var(--muted);
 }
 
+.small {
+  font-size: 0.8rem;
+}
+
 .notice {
-  margin-top: 1.25rem;
+  margin: 0 0 1.25rem;
   padding: 0.9rem 1rem;
   background: var(--success-bg);
   border: 1px solid var(--success-border);
   border-radius: 8px;
 }
 
+.form-card .notice {
+  margin: 1.25rem 0 0;
+}
+
 .notice p {
   margin: 0.25rem 0 0;
 }
 
-/* Reading list */
+/* Lists (reading list, my activity) */
 .list {
   display: flex;
   flex-direction: column;
@@ -165,6 +194,13 @@
   border-radius: 10px;
 }
 
+.list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
 /* Clear-list confirmation */
 .confirm-box {
   padding: 1rem;
@@ -183,7 +219,100 @@
   gap: 0.6rem;
 }
 
-.button-danger {
-  color: #ffffff;
-  background: var(--danger, #c92a2a);
+/* Admin tables */
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.page-header h1 {
+  margin: 0;
+}
+
+.inline-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 500;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.table th,
+.table td {
+  padding: 0.7rem 0.9rem;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+
+.table th {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.overdue {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* Status pills */
+.pill {
+  display: inline-block;
+  padding: 0.15rem 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--pill-color, var(--muted));
+  background: color-mix(in srgb, var(--pill-color, var(--muted)) 15%, transparent);
+  border-radius: 999px;
+}
+
+.pill-pending {
+  --pill-color: var(--warn);
+}
+
+.pill-approved {
+  --pill-color: var(--info);
+}
+
+.pill-returned,
+.pill-confirmed {
+  --pill-color: var(--ok);
+}
+
+.pill-rejected {
+  --pill-color: var(--danger);
+}
+
+.pill-cancelled {
+  --pill-color: var(--muted);
 }
