@@ -28,6 +28,15 @@ export default function Navbar() {
             Reading list <span className="count-badge">{count}</span>
           </NavLink>
 
+          {user && <NavLink to="/my-activity">My activity</NavLink>}
+
+          {user?.role === 'LIBRARIAN' && (
+            <>
+              <NavLink to="/admin/borrow-requests">Manage requests</NavLink>
+              <NavLink to="/admin/bookings">Manage bookings</NavLink>
+            </>
+          )}
+
           {user ? (
             <>
               <span className="nav-user">{user.email}</span>
