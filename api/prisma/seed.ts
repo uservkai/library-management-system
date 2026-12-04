@@ -84,7 +84,25 @@ async function main() {
     });
   }
 
-  console.log(`Seeded users (${librarian.email}, ${patron.email}), 4 genres, 16 books.`);
+  // Bookable spaces
+  const spaces = [
+    { name: 'Quiet Study Room A', capacity: 2 },
+    { name: 'Group Study Room B', capacity: 6 },
+    { name: 'Computer Lab', capacity: 20 },
+    { name: 'Meeting Room', capacity: 10 },
+    { name: 'Reading Lounge', capacity: 12 },
+  ];
+  for (const space of spaces) {
+    await prisma.space.upsert({
+      where: { name: space.name },
+      update: {},
+      create: space,
+    });
+  }
+
+  console.log(
+    `Seeded users (${librarian.email}, ${patron.email}), 4 genres, 16 books, ${spaces.length} spaces.`,
+  );
 }
 
 main()
